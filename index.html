@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en" data-app="steady"><head><meta charset="utf-8">
+<title>Steady glass</title>
+<meta name="claude:search" content="A camera app that steadies shaky video shot by a phone mounted on binoculars or a spotting scope. It tracks the scene, crops out the black eyepiece ring, stabilizes the live camera or an imported clip, and records the result. Dark olive viewfinder with sliders for strength and zoom. Also called digiscoping stabilizer or video stabilizer.">
+<meta name="apple-mobile-web-app-title" content="Steady glass"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#2a2f24;--deep:#191c15;--line:#4b5340;--ink:#f1eee2;--dim:#bfc2ae;--hot:#ff5a43;--claude-color:#f1eee2;--claude-background:#3a4132}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.4 Barlow,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;
+padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+button,select,.btn{font:inherit;color:inherit;background:#3a4132;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:disabled{opacity:.45}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{display:flex;align-items:center;gap:12px;padding:6px 16px;min-height:48px}
+h1{font-size:20px;line-height:1.1;margin:0;font-weight:600;flex:1}
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+#stage{flex:1;min-height:150px;position:relative;background:var(--deep);display:grid;place-items:center;overflow:hidden}
+#view{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#tag{position:absolute;left:12px;top:10px;background:#191c15d9;border-radius:8px;padding:4px 10px;font-size:14px}
+#tag.rec{background:#b3261e}
+#raw{position:absolute;right:12px;bottom:12px;background:#191c15d9;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
+#bar{position:absolute;left:0;bottom:0;height:5px;width:0;background:var(--hot)}
+</style>
+<header><h1>Steady glass</h1></header>
+<main>
+<div id="stage"><canvas id="view" width="960" height="720" aria-label="Stabilized view"></canvas>
+<div id="tag">Demo scene, drawn with fake hand shake</div>
+<button id="raw">Hold to see raw</button><div id="bar"></div></div>
+<style>
+#panel{padding:10px 16px 14px;display:grid;grid-auto-rows:max-content;gap:10px;overflow-y:auto;flex:none;max-height:62%}
+#msg{margin:0;font-size:15px;color:var(--dim);min-height:21px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>button,.row>.btn{flex:1;display:grid;place-items:center;text-align:center}
+.go{background:var(--ink)!important;color:#191c15;border-color:var(--ink);font-weight:600}
+.shoot{background:#c8321f!important;border-color:#c8321f;color:#fff;font-weight:600}
+.set{display:grid;grid-template-columns:76px minmax(0,1fr) 48px;gap:10px;align-items:center;min-height:36px}
+.set output{text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--hot)}
+.seg{display:flex;flex:2;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;background:none;padding:0 8px}
+.seg [aria-pressed=true]{background:var(--ink);color:#191c15}
+select{flex:1}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+.btn:focus-within{outline:3px solid var(--hot)}
+@media(orientation:landscape) and (max-height:560px){header{display:none}main{flex-direction:row}#panel{width:320px;max-height:none;align-content:start}}
+@media(min-width:900px) and (min-height:561px){#panel{width:100%;max-width:760px;margin:auto}}
+dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;width:min(560px,calc(100vw - 32px));padding:16px}
+dialog::backdrop{background:#0009}
+dialog video,dialog img{display:block;width:100%;max-height:52vh;background:#000;border-radius:8px;object-fit:contain}
+dialog p{margin:10px 0;font-size:15px;color:var(--dim)}
+</style>
+<div id="panel">
+<p id="msg" role="status">Point it at something, or bring in a clip you already shot.</p>
+<div class="row" id="srcRow"><button id="cam" class="go">Start camera</button><label class="btn">Import video<input id="file" type="file" accept="video/*"></label></div>
+<div class="row" id="camRow" hidden><button id="rec" class="shoot">Record</button><button id="pic">Photo</button><button id="stop">Close</button></div>
+<div class="row" id="fileRow" hidden><button id="exp" class="shoot">Make steady video</button><button id="stop2">Close</button></div>
+<div class="row" id="lensRow" hidden><select id="lens" aria-label="Lens"></select><select id="res" aria-label="Camera resolution"><option value="1080">1080p</option><option value="2160">4K</option></select></div>
+<div class="row"><div class="seg" role="group" aria-label="Steady mode"><button id="mFollow" aria-pressed="true">Follow</button><button id="mTripod" aria-pressed="false">Tripod</button></div>
+<select id="shape" aria-label="Picture shape"><option value="1.7778">16:9</option><option value="1.3333">4:3</option><option value="1">Square</option></select></div>
+<label class="set" id="strRow">Strength<input id="str" type="range" min="0" max="100" value="65"><output id="strO"></output></label>
+<label class="set">Zoom<input id="zoom" type="range" min="1" max="5" step="0.05" value="1.4"><output id="zoomO"></output></label>
+<div class="row"><button id="fit">Fit to eyepiece</button></div>
+</div></main>
+<dialog id="done" aria-label="Your shot"><div id="media"></div><p id="doneMsg"></p><div class="row"><button id="save" class="go">Save</button><button id="toss">Discard</button></div></dialog>
+<canvas id="small" hidden></canvas>
+<script>
+// ---------- motion tracking: sparse optical flow, then a robust shift + rotation ----------
+const AN = 320;                       // long side of the analysis image
+class Tracker{
+  constructor(w,h){this.w=w;this.h=h;this.prev=null;this.peak=new Float32Array(w*h);this.n=0;this.ring=null}
+  static half(p){const w=p.w>>1,h=p.h>>1,d=new Float32Array(w*h),s=p.d,W=p.w;
+    for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){const j=2*y*W+2*x;d[i]=(s[j]+s[j+1]+s[j+W]+s[j+W+1])/4}
+    return{w,h,d}}
+  push(rgba){
+    const{w,h}=this,g=new Float32Array(w*h),k=this.peak;
+    for(let i=0,j=0;i<g.length;i++,j+=4){const v=g[i]=rgba[j]*.3+rgba[j+1]*.59+rgba[j+2]*.11;k[i]=Math.max(k[i]*.995,v)}
+    const a={w,h,d:g},b=Tracker.half(a),c=Tracker.half(b),cur=[a,b,c];
+    if(++this.n===8||this.n%30===0)this.ring=this.findRing();
+    const m=this.prev?this.match(this.prev,cur):{dx:0,dy:0,da:0,ok:false};
+    this.prev=cur;return m}
+  // circle fit to the bright disc the eyepiece leaves in the frame
+  findRing(){
+    const{w,h,peak:k}=this,hist=new Uint32Array(256);for(const v of k)hist[Math.min(255,v|0)]++;
+    let c=0,top=255;while(top>0&&(c+=hist[top])<k.length*.1)top--;
+    const th=Math.max(16,top*.22);let sx=0,sy=0,n=0;
+    for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2)if(k[y*w+x]>th){sx+=x;sy+=y;n++}
+    const frac=n*4/(w*h);if(frac<.06||frac>.97)return null;
+    const mx=sx/n,my=sy/n;let pts=[];
+    for(let i=0;i<72;i++){const a=i/72*6.28318,ux=Math.cos(a),uy=Math.sin(a);let r=0,x=mx,y=my;
+      while(x>=2&&y>=2&&x<w-2&&y<h-2){r++;x=mx+ux*r;y=my+uy*r}
+      const edge=r;while(r>0&&k[(my+uy*r|0)*w+(mx+ux*r|0)]<=th)r--;
+      if(edge-r>3)pts.push([mx+ux*r,my+uy*r])}
+    let f=null;
+    for(let pass=0;pass<3;pass++){if(pts.length<14)return null;f=fitCircle(pts);if(!f)return null;
+      const e=p=>Math.abs(Math.hypot(p[0]-f.x,p[1]-f.y)-f.r),s=pts.map(e).sort((a,b)=>a-b),md=s[s.length>>1];
+      f.err=md;pts=pts.filter(p=>e(p)<=Math.max(1.5,md*2.5))}
+    const L=Math.max(w,h);if(f.err>L*.02||f.r<L*.12||f.r>L*.75)return null;
+    return{x:(f.x-w/2)/w,y:(f.y-h/2)/w,r:f.r/w}}   // in units of frame width
+  corners(im){
+    const{w,h,d}=im,out=[],gx=w>h?9:6,gy=w>h?6:9,R=this.ring;
+    for(let cy=0;cy<gy;cy++)for(let cx=0;cx<gx;cx++){let best=60,bx=-1,by=0;
+      const x0=Math.max(10,cx*w/gx|0),x1=Math.min(w-10,(cx+1)*w/gx),y0=Math.max(10,cy*h/gy|0),y1=Math.min(h-10,(cy+1)*h/gy);
+      for(let y=y0;y<y1;y+=4)for(let x=x0;x<x1;x+=4){
+        if(R&&Math.hypot((x-w/2)/w-R.x,(y-h/2)/w-R.y)>R.r-14/w)continue;   // the ring moves with the phone, ignore it
+        let a=0,b=0,c=0;
+        for(let v=-3;v<=3;v+=1)for(let u=-3;u<=3;u+=1){const i=(y+v)*w+x+u,ix=d[i+1]-d[i-1],iy=d[i+w]-d[i-w];a+=ix*ix;b+=ix*iy;c+=iy*iy}
+        const e=(a+c-Math.sqrt((a-c)**2+4*b*b))/2;if(e>best){best=e;bx=x;by=y}}
+      if(bx>=0)out.push([bx,by])}
+    return out}
+  flow(P,C,x,y){
+    const r=5,N=(2*r+1)**2,T=this.T||(this.T=new Float32Array(N)),GX=this.GX||(this.GX=new Float32Array(N)),GY=this.GY||(this.GY=new Float32Array(N));
+    let u=0,v=0,res=1e9;
+    for(let l=2;l>=0;l--){const p=P[l],c=C[l],w=p.w,h=p.h,s=1<<l,px=x/s,py=y/s;u*=l<2?2:1;v*=l<2?2:1;
+      if(px<r+2||py<r+2||px>w-r-3||py>h-r-3)continue;
+      const ix=px|0,iy=py|0,fx=px-ix,fy=py-iy,at=(d,i)=>(d[i]*(1-fx)+d[i+1]*fx)*(1-fy)+(d[i+w]*(1-fx)+d[i+w+1]*fx)*fy;
+      let a=0,b=0,cc=0,n=0;
+      for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++,n++){const q=(iy+j)*w+ix+i;T[n]=at(p.d,q);
+        const gx=GX[n]=(at(p.d,q+1)-at(p.d,q-1))/2,gy=GY[n]=(at(p.d,q+w)-at(p.d,q-w))/2;a+=gx*gx;b+=gx*gy;cc+=gy*gy}
+      const det=a*cc-b*b;if(det<1)continue;
+      for(let it=0;it<8;it++){const qx=px+u,qy=py+v;if(qx<r+1||qy<r+1||qx>w-r-2||qy>h-r-2)return null;
+        const jx=qx|0,jy=qy|0,ex=qx-jx,ey=qy-jy,k00=(1-ex)*(1-ey),k10=ex*(1-ey),k01=(1-ex)*ey,k11=ex*ey,d=c.d;let e=0,f=0,m=0;res=0;
+        for(let j=-r;j<=r;j++){let q=(jy+j)*w+jx-r;for(let i=-r;i<=r;i++,m++,q++){
+          const t=T[m]-(d[q]*k00+d[q+1]*k10+d[q+w]*k01+d[q+w+1]*k11);e+=t*GX[m];f+=t*GY[m];res+=Math.abs(t)}}
+        const du=(cc*e-b*f)/det,dv=(a*f-b*e)/det;u+=du;v+=dv;if(du*du+dv*dv<4e-4)break}
+      res/=N}
+    return res<18?[u,v]:null}
+  match(P,C){
+    const{w,h}=this,A=[],B=[];
+    for(const[x,y]of this.corners(P[0])){const f=this.flow(P,C,x,y);if(f){A.push([x-w/2,y-h/2]);B.push([x-w/2+f[0],y-h/2+f[1]])}}
+    const n=A.length,none={dx:0,dy:0,da:0,ok:false};if(n<6)return none;
+    let best=[];
+    for(let it=0;it<70;it++){const i=Math.random()*n|0;let j=Math.random()*(n-1)|0;if(j>=i)j++;
+      const m=rigid(A,B,[i,j]);if(Math.abs(m.da)>.2)continue;
+      const s=[];for(let q=0;q<n;q++)if(miss(m,A[q],B[q])<1.2)s.push(q);if(s.length>best.length)best=s}
+    if(best.length<6||best.length<n*.3)return none;
+    const m=rigid(A,B,best);return{dx:m.dx/w,dy:m.dy/w,da:m.da,ok:true}}
+}
+function rigid(A,B,s){let ax=0,ay=0,bx=0,by=0;for(const i of s){ax+=A[i][0];ay+=A[i][1];bx+=B[i][0];by+=B[i][1]}
+  const n=s.length;ax/=n;ay/=n;bx/=n;by/=n;let d=0,c=0;
+  for(const i of s){const x=A[i][0]-ax,y=A[i][1]-ay,u=B[i][0]-bx,v=B[i][1]-by;d+=x*u+y*v;c+=x*v-y*u}
+  const da=Math.atan2(c,d),C=Math.cos(da),S=Math.sin(da);return{da,dx:bx-(C*ax-S*ay),dy:by-(S*ax+C*ay)}}
+function miss(m,a,b){const C=Math.cos(m.da),S=Math.sin(m.da);return Math.hypot(C*a[0]-S*a[1]+m.dx-b[0],S*a[0]+C*a[1]+m.dy-b[1])}
+function fitCircle(p){let mx=0,my=0;for(const q of p){mx+=q[0];my+=q[1]}mx/=p.length;my/=p.length;
+  let a=0,b=0,c=0,d=0,e=0;for(const q of p){const u=q[0]-mx,v=q[1]-my,z=u*u+v*v;a+=u*u;b+=u*v;c+=v*v;d+=u*z;e+=v*z}
+  const D=2*(a*c-b*b);if(Math.abs(D)<1e-6)return null;const u=(d*c-e*b)/D,v=(e*a-d*b)/D;
+  return{x:mx+u,y:my+v,r:Math.sqrt(u*u+v*v+(a+c)/p.length)}}
+
+// ---------- framing: how far the crop may slide before it hits an edge (units of frame width) ----------
+function frame(o){                    // o: {ar: frame h/w, shape, zoom, ring}
+  const tall=o.ar>1,sh=tall?1/o.shape:o.shape;let bw=1,bh=1/sh;if(bh>o.ar){bh=o.ar;bw=bh*sh}
+  const hw=bw/2/o.zoom,hh=bh/2/o.zoom,cx=o.ring?o.ring.x:0,cy=o.ring?o.ring.y:0;
+  const kx=Math.max(-(.5-hw),Math.min(.5-hw,cx)),ky=Math.max(-(o.ar/2-hh),Math.min(o.ar/2-hh,cy));
+  let ax=Math.max(0,.5-Math.abs(kx)-hw),ay=Math.max(0,o.ar/2-Math.abs(ky)-hh);
+  const th=Math.max(0,Math.min(.09,.35*ax/hh,.35*ay/hw));
+  ax-=(hh+Math.abs(ky))*th;ay-=(hw+Math.abs(kx))*th;ax=Math.max(0,ax);ay=Math.max(0,ay);
+  let r=1e9;if(o.ring){const q=o.ring.r*.97-Math.hypot(hw,hh);if(q>.008)r=q}
+  return{hw,hh,cx:kx,cy:ky,ax,ay,th,r}}
+function clampFix(e,L){let[x,y,a]=e;x=Math.max(-L.ax,Math.min(L.ax,x));y=Math.max(-L.ay,Math.min(L.ay,y));
+  const d=Math.hypot(x,y);if(d>L.r){x*=L.r/d;y*=L.r/d}return[x,y,Math.max(-L.th,Math.min(L.th,a))]}
+// live: only the past is known. Slow when near the middle, quicker as the crop runs out of room.
+class Live{
+  constructor(){this.s=[0,0,0];this.p=[0,0,0]}
+  step(m,dt,L,o){const p=this.p,s=this.s;p[0]+=m.dx;p[1]+=m.dy;p[2]+=m.da;
+    const lx=Math.min(L.ax,L.r)||1e-6,ly=Math.min(L.ay,L.r)||1e-6,u=Math.min(1,Math.max(Math.abs(p[0]-s[0])/lx,Math.abs(p[1]-s[1])/ly));
+    const base=o.tripod?.02:1/(.08+2.4*(o.str/100)**2),k=1-Math.exp(-(base+(o.tripod?5*u**8:7*u**4))*dt);
+    for(let i=0;i<3;i++)s[i]+=(p[i]-s[i])*(i<2?k:1-Math.exp(-(base+.3)*dt));
+    const e=clampFix([s[0]-p[0],s[1]-p[1],s[2]-p[2]],L);for(let i=0;i<3;i++)s[i]=p[i]+e[i];return e}}
+// clip: the whole path is known, so smooth it both ways, then keep it inside the room there is.
+function smoothPath(T,P,L,o){
+  const n=T.length;if(n<3)return P.map(()=>[0,0,0]);
+  const blur=(S,sg)=>S.map((_,i)=>{let w=0,a=0,b=0,c=0;const add=j=>{const d=(T[j]-T[i])/sg,g=Math.exp(-d*d/2);w+=g;a+=g*S[j][0];b+=g*S[j][1];c+=g*S[j][2]};
+    for(let j=i;j>=0&&T[i]-T[j]<3*sg;j--)add(j);for(let j=i+1;j<n&&T[j]-T[i]<3*sg;j++)add(j);return[a/w,b/w,c/w]});
+  const hold=S=>S.map((s,i)=>{const p=P[i],e=clampFix([s[0]-p[0],s[1]-p[1],s[2]-p[2]],L);return[p[0]+e[0],p[1]+e[1],p[2]+e[2]]});
+  const sg=o.tripod?5:.06+1.8*(o.str/100)**2;let S=hold(blur(P,sg));
+  for(let q=0;q<10;q++)S=hold(blur(S,Math.min(.35,sg)));
+  return S.map((s,i)=>[s[0]-P[i][0],s[1]-P[i][1],s[2]-P[i][2]])}
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),view=$('view'),vx=view.getContext('2d',{alpha:false}),small=$('small'),sx=small.getContext('2d',{willReadFrequently:true});
+const o={str:65,zoom:1.4,shape:1.7778,tripod:false,ring:null,ar:.75,auto:true};
+let mode='demo',src=null,W=960,H=720,tr=null,live=new Live(),last=0,raw=false,stream=null,recd=null,recT=0,clip=null,gen=0,busy=false,blob=null,name='',dl=null,url='';
+const vid=document.createElement('video');vid.playsInline=true;vid.muted=true;vid.setAttribute('playsinline','');
+vid.style.cssText='position:absolute;width:2px;height:2px;opacity:.01;pointer-events:none';$('stage').prepend(vid);
+const say=t=>$('msg').textContent=t,tag=(t,r)=>{$('tag').textContent=t;$('tag').className=r?'rec':''};
+try{const s=JSON.parse(localStorage.steady||'{}');for(const k of['str','shape','tripod'])if(typeof s[k]===typeof o[k])o[k]=s[k]}catch{}
+const keep=()=>{try{localStorage.steady=JSON.stringify({str:o.str,shape:o.shape,tripod:o.tripod})}catch{}};
+// standalone: iPhone share sheet (Save Video goes to Photos), or a plain download elsewhere
+dl={save:async({filename,data})=>{const f=new File([data],filename,{type:data.type});
+  if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')throw{code:'declined'};if(e.name!=='NotAllowedError')throw{code:e.name}}}
+  const a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove()}};
+
+function paint(){$('str').value=o.str;$('strO').textContent=o.str;$('zoom').value=o.zoom;$('zoomO').textContent=o.zoom.toFixed(1)+'x';
+  $('shape').value=[...$('shape').options].find(q=>+q.value===o.shape)?.value||'1.7778';
+  $('mFollow').ariaPressed=String(!o.tripod);$('mTripod').ariaPressed=String(o.tripod);$('strRow').style.opacity=o.tripod?.4:1;$('str').disabled=o.tripod}
+function sizeOut(){if(recd)return;const L=frame(o),big=Math.max(L.hw,L.hh)*2*W,l=Math.max(960,Math.min(1920,big)),k=l/Math.max(L.hw,L.hh)/2;
+  const w=Math.round(L.hw*2*k/2)*2,h=Math.round(L.hh*2*k/2)*2;if(view.width!==w||view.height!==h){view.width=w;view.height=h}}
+function changed(){paint();sizeOut();if(clip?.P)clip.E=smoothPath(clip.T,clip.P,frame(o),o)}
+function fit(ring){o.ring=ring;const f=frame({...o,zoom:1,ring:null}),d=Math.hypot(f.hw,f.hh);
+  o.zoom=ring?Math.max(1.15,Math.min(5,Math.round(d/(ring.r*.84)*20)/20)):1.4;changed()}
+function begin(m,w,h){mode=m;W=w;H=h;o.ar=h/w;const k=AN/Math.max(w,h);small.width=Math.round(w*k/4)*4;small.height=Math.round(h*k/4)*4;
+  tr=new Tracker(small.width,small.height);live=new Live();last=0;clip=null;o.ring=null;o.auto=true;o.zoom=1.4;changed();
+  $('srcRow').hidden=m!=='demo';$('camRow').hidden=m!=='cam';$('lensRow').hidden=m!=='cam';$('fileRow').hidden=m!=='file';$('bar').style.width=0}
+function draw(s,e){const L=frame(o),k=view.width/(2*L.hw*W),[x,y,a]=raw?[0,0,0]:e,c=Math.cos(a)*k,n=Math.sin(a)*k;
+  vx.setTransform(1,0,0,1,0,0);vx.fillStyle='#000';vx.fillRect(0,0,view.width,view.height);
+  vx.setTransform(c,n,-n,c,view.width/2+(x-L.cx)*W*k,view.height/2+(y-L.cy)*W*k);vx.drawImage(s,-W/2,-H/2,W,H)}
+function look(s){sx.drawImage(s,0,0,small.width,small.height);return tr.push(sx.getImageData(0,0,small.width,small.height).data)}
+let lostN=0;
+function tick(s,t){                    // one live frame, seconds
+  const dt=last?Math.min(.2,Math.max(.001,t-last)):1/30;last=t;const m=look(s);
+  if(o.auto&&tr.n>=10&&!recd){o.auto=false;fit(tr.ring)}
+  draw(s,live.step(m,dt,frame(o),o));
+  lostN=m.ok||tr.n<3?0:lostN+1;
+  if(mode==='cam'){if(recd){const q=(performance.now()-recT)/1000|0;tag('Recording '+(q/60|0)+':'+String(q%60).padStart(2,'0'),1)}
+    else tag(lostN>8?'Not enough detail to track':'Live')}}
+
+// ---------- demo scene ----------
+const big=document.createElement('canvas'),dc=document.createElement('canvas');big.width=1900;big.height=1400;dc.width=960;dc.height=720;
+{const c=big.getContext('2d');let sd=7;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
+ const sky=c.createLinearGradient(0,0,0,900);sky.addColorStop(0,'#7fb4cf');sky.addColorStop(1,'#f0dcb8');c.fillStyle=sky;c.fillRect(0,0,1900,1400);
+ const ridge=(y,amp,col,sh,step)=>{let v=y;const p=[];for(let x=0;x<=1900;x+=step){v+=(rnd()-.5)*amp;v+=(y-v)*.08;p.push([x,v])}
+  c.fillStyle=col;c.beginPath();c.moveTo(0,1400);p.forEach(q=>c.lineTo(...q));c.lineTo(1900,1400);c.fill();
+  c.fillStyle=sh;for(let i=1;i<p.length-1;i++)if(p[i][1]<p[i-1][1]&&p[i][1]<p[i+1][1]){c.beginPath();c.moveTo(...p[i]);c.lineTo(p[i+1][0]+20,p[i+1][1]+70);c.lineTo(p[i][0]+10,p[i][1]+150);c.fill()}return p};
+ ridge(560,170,'#8a9fae','#748b9c',70);ridge(700,120,'#5f7a80','#4d676e',60);const f=ridge(860,60,'#6d7a45','#5b683a',50);
+ for(let i=0;i<900;i++){c.fillStyle=rnd()<.5?'#7f8b52':'#4f5b33';c.fillRect(rnd()*1900,900+rnd()*500,6+rnd()*16,3+rnd()*6)}
+ const tree=(x,y,s)=>{c.fillStyle='#3b2c1e';c.fillRect(x-s*.05,y-s*.1,s*.1,s*.16);for(let i=0;i<4;i++){const q=y-s*.1-i*s*.21,w=s*(.3-i*.055);
+   c.fillStyle='#23402f';c.beginPath();c.moveTo(x-w,q);c.lineTo(x,q-s*.36);c.lineTo(x+w,q);c.fill();c.fillStyle='#34573d';c.beginPath();c.moveTo(x-w,q);c.lineTo(x,q-s*.36);c.lineTo(x-w*.1,q);c.fill()}};
+ for(let i=0;i<46;i++){const x=rnd()*1900;if(Math.abs(x-950)<150)continue;tree(x,880+rnd()*190,90+rnd()*110)}
+ // fire lookout
+ c.strokeStyle='#4a3423';c.lineWidth=9;c.beginPath();for(const[a,b]of[[885,905],[1015,995]]){c.moveTo(a,930);c.lineTo(b,660)}c.moveTo(888,900);c.lineTo(1000,790);c.moveTo(1012,900);c.lineTo(900,790);c.moveTo(896,790);c.lineTo(998,680);c.moveTo(1004,790);c.lineTo(902,680);c.moveTo(894,795);c.lineTo(1006,795);c.stroke();
+ c.fillStyle='#4a3423';c.fillRect(868,650,164,14);c.fillStyle='#e8dfc8';c.fillRect(888,570,124,82);c.fillStyle='#b9ae92';c.fillRect(970,570,42,82);c.fillStyle='#2f4650';for(const x of[896,922,948,978])c.fillRect(x,584,20,30);
+ c.fillStyle='#a63a26';c.beginPath();c.moveTo(866,572);c.lineTo(950,520);c.lineTo(1034,572);c.fill();c.fillStyle='#7f2818';c.beginPath();c.moveTo(950,520);c.lineTo(1034,572);c.lineTo(985,572);c.fill()}
+const shake=t=>{const s=Math.sin;return[14*s(t*5.1)+9*s(t*11.7+1)+5*s(t*23+2)+26*s(t*.7),12*s(t*6.3+.5)+8*s(t*13.1)+4*s(t*27)+14*s(t*.9+1),.008*s(t*4.4)+.005*s(t*9.7)]};
+function demoFrame(t){const c=dc.getContext('2d'),[x,y,a]=shake(t);c.setTransform(1,0,0,1,0,0);c.fillStyle='#050505';c.fillRect(0,0,960,720);c.save();c.beginPath();c.arc(490,355,335,0,7);c.clip();
+ c.translate(480+x,360+y);c.rotate(a);c.drawImage(big,-950,-650);c.restore();
+ const g=c.createRadialGradient(490,355,300,490,355,338);g.addColorStop(0,'#0000');g.addColorStop(1,'#050505');c.fillStyle=g;c.fillRect(0,0,960,720);return dc}
+let dLast=0;function demoLoop(t){if(mode!=='demo')return;if(t-dLast>30){dLast=t;tick(demoFrame(t/1000),t/1000)}requestAnimationFrame(demoLoop)}
+function demo(){gen++;begin('demo',960,720);tag('Demo scene, drawn with fake hand shake');say('Hold the button on the picture to compare. Then start the camera or import a clip.');requestAnimationFrame(demoLoop)}
+
+// ---------- video frames ----------
+function onFrames(fn){const g=++gen;if(vid.requestVideoFrameCallback){const f=(now,m)=>{if(g!==gen)return;fn(m.mediaTime,now/1000);vid.requestVideoFrameCallback(f)};vid.requestVideoFrameCallback(f)}
+  else{let l=-1;const f=n=>{if(g!==gen)return;if(vid.currentTime!==l){l=vid.currentTime;fn(l,n/1000)}requestAnimationFrame(f)};requestAnimationFrame(f)}}
+const ready=()=>new Promise((y,n)=>{if(vid.readyState>=2&&vid.videoWidth)return y();vid.onloadeddata=()=>y();vid.onerror=()=>n(new Error('decode'))});
+function closeAll(){if(recd?.state==='recording')recd.stop();gen++;stream?.getTracks().forEach(t=>t.stop());stream=null;vid.onended=null;vid.pause();vid.srcObject=null;vid.removeAttribute('src');vid.load();if(clip?.url)URL.revokeObjectURL(clip.url);busy=false}
+async function openCam(id){
+  if(busy)return;busy=true;say('Opening the camera...');
+  try{
+    if(!navigator.mediaDevices?.getUserMedia)throw{name:'NotAllowedError'};
+    stream?.getTracks().forEach(t=>t.stop());
+    const k4=$('res').value==='2160',ask=d=>navigator.mediaDevices.getUserMedia({audio:false,video:{...(d?{deviceId:{exact:d}}:{facingMode:'environment'}),width:{ideal:k4?3840:1920},height:{ideal:k4?2160:1080},frameRate:{ideal:30}}});
+    stream=await ask(id);
+    const cams=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&!/front|facetime|user/i.test(d.label));
+    // the plain wide lens never swaps lenses by itself; combined "dual" and "triple" cameras do
+    if(!id){const wide=cams.find(d=>/^back camera$/i.test(d.label));if(wide&&stream.getVideoTracks()[0].getSettings().deviceId!==wide.deviceId){stream.getTracks().forEach(t=>t.stop());stream=await ask(wide.deviceId)}}
+    const now=stream.getVideoTracks()[0].getSettings().deviceId;
+    $('lens').replaceChildren(...cams.map((d,i)=>{const q=new Option(d.label||'Camera '+(i+1),d.deviceId);q.selected=d.deviceId===now;return q}));
+    vid.muted=true;vid.loop=false;vid.srcObject=stream;await vid.play();await ready();
+    begin('cam',vid.videoWidth,vid.videoHeight);say('Center the eyepiece circle, then tap Fit to eyepiece if the black ring still shows.');
+    onFrames((m,now)=>{if(vid.videoWidth!==W||vid.videoHeight!==H){if(recd)return;begin('cam',vid.videoWidth,vid.videoHeight)}tick(vid,now)});
+  }catch(e){stream?.getTracks().forEach(t=>t.stop());stream=null;const f=e?.name==='NotFoundError'||e?.name==='OverconstrainedError';
+    if(mode==='cam')demo();
+    say(f?'No matching camera was found. Try another lens, or import a video.':'The camera is blocked. Allow it for this site in Safari, then tap Start camera again. The page address must start with https. Import video works either way.')}
+  busy=false}
+async function openFile(f){
+  closeAll();$('bar').style.width=0;const u=URL.createObjectURL(f);vid.src=u;vid.muted=true;vid.loop=false;say('Reading the clip...');
+  try{vid.load();await ready()}catch{URL.revokeObjectURL(u);demo();return say('This browser cannot play that file. An iPhone video or an MP4 should work.')}
+  begin('file',vid.videoWidth,vid.videoHeight);clip={url:u,T:[],P:[],E:null};const c=clip,p=[0,0,0];$('exp').disabled=true;tag('Tracking the shake');say('Watching the clip once to map the shake.');
+  let fin=false;const end=()=>{if(fin||clip!==c)return;fin=true;gen++;
+    if(o.auto){o.auto=false;fit(tr.ring)}else changed();$('bar').style.width=0;$('exp').disabled=false;tag('Preview');say('Adjust the sliders while it loops, then make the steady video.');loop()};
+  const see=m=>{const q=look(vid);if(c.T.length&&m<=c.T[c.T.length-1])return;p[0]+=q.dx;p[1]+=q.dy;p[2]+=q.da;c.T.push(m);c.P.push([...p]);
+    draw(vid,[0,0,0]);if(isFinite(vid.duration))$('bar').style.width=100*m/vid.duration+'%'};
+  onFrames(see);vid.onended=end;
+  try{vid.currentTime=0;await vid.play()}catch{say('Tap Import video again and keep this page open while it reads the clip.')}}
+function fixAt(t){const{T,E}=clip;if(!E?.length)return[0,0,0];let a=0,b=T.length-1;while(b-a>1){const m=a+b>>1;T[m]<=t?a=m:b=m}
+  const k=b===a?0:Math.max(0,Math.min(1,(t-T[a])/(T[b]-T[a])));return E[a].map((v,i)=>v+(E[b][i]-v)*k)}
+function loop(){vid.muted=true;vid.loop=true;vid.onended=null;onFrames(m=>draw(vid,fixAt(m)));vid.currentTime=0;vid.play().catch(()=>{})}
+
+// ---------- recording and saving ----------
+const stamp=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return d.getFullYear()+z(d.getMonth()+1)+z(d.getDate())+'-'+z(d.getHours())+z(d.getMinutes())+z(d.getSeconds())};
+function record(audio){const type=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>window.MediaRecorder?.isTypeSupported(t));
+  if(!type||!view.captureStream){say('This browser cannot record video from a page. Update iOS and try Safari.');return null}
+  sizeOut();const st=view.captureStream(30);audio?.getAudioTracks().forEach(t=>st.addTrack(t));const parts=[],r=new MediaRecorder(st,{mimeType:type,videoBitsPerSecond:16e6});
+  r.ondataavailable=e=>e.data.size&&parts.push(e.data);
+  r.onstop=()=>{recd=null;st.getVideoTracks().forEach(t=>t.stop());lock(false);sizeOut();$('rec').textContent='Record';if(r.toss||!parts.length)return;
+    const t=r.mimeType||type;show(new Blob(parts,{type:t.split(';')[0]}),'steady-'+stamp()+(t.includes('mp4')?'.mp4':'.webm'))};
+  r.onerror=()=>say('Recording stopped by the browser. Try 1080p or a shorter clip.');
+  recd=r;recT=performance.now();r.start(1000);lock(true);return r}
+function lock(v){for(const i of['shape','lens','res','pic','stop','fit'])$(i).disabled=v}
+function show(b,n){blob=b;name=n;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(b);const im=b.type.startsWith('image'),el=document.createElement(im?'img':'video');el.src=url;if(!im){el.controls=true;el.playsInline=true;el.loop=true}else el.alt='Your photo';
+  $('media').replaceChildren(el);$('doneMsg').textContent=(b.size/1048576).toFixed(1)+' MB. '+(dl?'Tap Save, then choose Save Video or Save Image to put it in Photos.':'Saving is not available in this view. Open the page in Safari, signed in to Claude.');$('save').disabled=!dl;$('done').showModal()}
+$('save').onclick=async()=>{try{await dl.save({filename:name,data:blob});$('doneMsg').textContent='Done.'}catch(e){$('doneMsg').textContent=e?.code==='declined'?'Not saved. It is still here if you want it.':'That did not save ('+(e?.code||'unknown')+'). Try again, or open the page in Safari.'}};
+$('toss').onclick=()=>$('done').close();$('done').onclose=()=>{$('media').replaceChildren();blob=null;if(mode==='file')loop()};
+$('rec').onclick=()=>{if(recd)return recd.stop();if(record())$('rec').textContent='Stop'};
+$('pic').onclick=()=>view.toBlob(b=>b&&show(b,'steady-'+stamp()+'.jpg'),'image/jpeg',.94);
+let ac=null,node=null,dest=null;
+$('exp').onclick=async()=>{
+  if(recd){recd.toss=true;recd.stop();$('exp').textContent='Make steady video';tag('Preview');$('bar').style.width=0;return loop()}
+  gen++;vid.pause();vid.loop=false;
+  try{ac??=new AudioContext();ac.resume();if(!node){node=ac.createMediaElementSource(vid);dest=ac.createMediaStreamDestination();node.connect(dest)}}catch{}
+  vid.muted=!dest;raw=false;
+  await new Promise(y=>{const d=()=>{vid.removeEventListener('seeked',d);y()};vid.addEventListener('seeked',d);vid.currentTime=0;setTimeout(d,1500)});
+  draw(vid,fixAt(0));const r=record(dest?.stream);if(!r)return loop();$('exp').textContent='Cancel';tag('Making your video',1);say('Plays through once at normal speed. Keep this page open.');
+  onFrames(m=>{draw(vid,fixAt(m));$('bar').style.width=100*m/vid.duration+'%'});
+  vid.onended=()=>{$('exp').textContent='Make steady video';$('bar').style.width=0;tag('Preview');say('Done. Adjust and make another any time.');if(r.state==='recording')setTimeout(()=>r.state==='recording'&&r.stop(),120)};
+  try{await vid.play()}catch{vid.muted=true;try{await vid.play()}catch{r.toss=true;r.stop();$('exp').textContent='Make steady video';say('Playback was blocked. Tap the button again.');loop()}}};
+
+// ---------- controls ----------
+$('cam').onclick=()=>openCam();$('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openFile(f)};
+$('stop').onclick=$('stop2').onclick=()=>{if(recd)recd.toss=true;$('exp').textContent='Make steady video';closeAll();demo()};
+$('lens').onchange=e=>openCam(e.target.value);$('res').onchange=()=>openCam($('lens').value);
+$('str').oninput=e=>{o.str=+e.target.value;changed();keep()};$('zoom').oninput=e=>{o.zoom=+e.target.value;o.auto=false;changed()};
+$('shape').onchange=e=>{o.shape=+e.target.value;o.ring?fit(o.ring):changed();keep()};
+$('mFollow').onclick=()=>{o.tripod=false;changed();keep()};$('mTripod').onclick=()=>{o.tripod=true;changed();keep()};
+$('fit').onclick=()=>{const r=tr.findRing();fit(r);say(r?'Fitted to the eyepiece circle.':'No black ring found, so using a light crop.')};
+const R=$('raw');R.onpointerdown=e=>{raw=true;R.setPointerCapture(e.pointerId)};R.onpointerup=R.onpointercancel=()=>raw=false;R.oncontextmenu=e=>e.preventDefault();
+R.onkeydown=e=>{if(e.key===' '||e.key==='Enter')raw=true};R.onkeyup=R.onblur=()=>raw=false;
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&recd&&mode==='cam')recd.stop();else if(!document.hidden&&stream)vid.play().catch(()=>{})});
+demo();
+}
+</script></body></html>
