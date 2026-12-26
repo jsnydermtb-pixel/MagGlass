@@ -20,6 +20,7 @@ button:disabled{opacity:.45}
 header{display:flex;align-items:center;gap:12px;padding:6px 16px;min-height:48px}
 h1{font-size:20px;line-height:1.1;margin:0;font-weight:600;flex:1}
 main{flex:1;min-height:0;display:flex;flex-direction:column}
+h1 small{font-size:13px;font-weight:500;color:var(--dim)}
 #stage{flex:1;min-height:150px;position:relative;background:var(--deep);display:grid;place-items:center;overflow:hidden}
 #view{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #tag{position:absolute;left:12px;top:10px;background:#191c15d9;border-radius:8px;padding:4px 10px;font-size:14px}
@@ -27,7 +28,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 #raw{position:absolute;right:12px;bottom:12px;background:#191c15d9;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
 #bar{position:absolute;left:0;bottom:0;height:5px;width:0;background:var(--hot)}
 </style>
-<header><h1>Steady glass</h1></header>
+<header><h1>Steady glass <small>v2</small></h1></header>
 <main>
 <div id="stage"><canvas id="view" width="960" height="720" aria-label="Stabilized view"></canvas>
 <div id="tag">Demo scene, drawn with fake hand shake</div>
@@ -38,6 +39,8 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .row>button,.row>.btn{flex:1;display:grid;place-items:center;text-align:center}
 .go{background:var(--ink)!important;color:#191c15;border-color:var(--ink);font-weight:600}
+.shoot.photo{background:var(--ink)!important;border-color:var(--ink)!important;color:#191c15!important}
+#shut{min-height:54px;font-size:18px}
 .shoot{background:#c8321f!important;border-color:#c8321f;color:#fff;font-weight:600}
 .set{display:grid;grid-template-columns:76px minmax(0,1fr) 48px;gap:10px;align-items:center;min-height:36px}
 .set output{text-align:right;font-variant-numeric:tabular-nums}
@@ -58,7 +61,8 @@ dialog p{margin:10px 0;font-size:15px;color:var(--dim)}
 <div id="panel">
 <p id="msg" role="status">Point it at something, or bring in a clip you already shot.</p>
 <div class="row" id="srcRow"><button id="cam" class="go">Start camera</button><label class="btn">Import video<input id="file" type="file" accept="video/*"></label></div>
-<div class="row" id="camRow" hidden><button id="rec" class="shoot">Record</button><button id="pic">Photo</button><button id="stop">Close</button></div>
+<div class="row" id="camRow" hidden><div class="seg" role="group" aria-label="Capture mode"><button id="mVideo" aria-pressed="true">Video</button><button id="mPhoto" aria-pressed="false">Photo</button></div><button id="stop">Close</button></div>
+<div class="row" id="shutRow" hidden><button id="shut" class="shoot">Start recording</button></div>
 <div class="row" id="fileRow" hidden><button id="exp" class="shoot">Make steady video</button><button id="stop2">Close</button></div>
 <div class="row" id="lensRow" hidden><select id="lens" aria-label="Lens"></select><select id="res" aria-label="Camera resolution"><option value="1080">1080p</option><option value="2160">4K</option></select></div>
 <div class="row"><div class="seg" role="group" aria-label="Steady mode"><button id="mFollow" aria-pressed="true">Follow</button><button id="mTripod" aria-pressed="false">Tripod</button></div>
@@ -206,7 +210,7 @@ function fit(ring){o.ring=ring;const f=frame({...o,zoom:1,ring:null}),d=Math.hyp
   o.zoom=ring?Math.max(1.15,Math.min(5,Math.round(d/(ring.r*.84)*20)/20)):1.4;changed()}
 function begin(m,w,h){mode=m;W=w;H=h;o.ar=h/w;const k=AN/Math.max(w,h);small.width=Math.round(w*k/4)*4;small.height=Math.round(h*k/4)*4;
   tr=new Tracker(small.width,small.height);live=new Live();last=0;clip=null;o.ring=null;o.auto=true;o.zoom=1.4;changed();
-  $('srcRow').hidden=m!=='demo';$('camRow').hidden=m!=='cam';$('lensRow').hidden=m!=='cam';$('fileRow').hidden=m!=='file';$('bar').style.width=0}
+  $('srcRow').hidden=m!=='demo';$('camRow').hidden=$('shutRow').hidden=m!=='cam';$('lensRow').hidden=m!=='cam';$('fileRow').hidden=m!=='file';$('bar').style.width=0}
 function draw(s,e){const L=frame(o),k=view.width/(2*L.hw*W),[x,y,a]=raw?[0,0,0]:e,c=Math.cos(a)*k,n=Math.sin(a)*k;
   vx.setTransform(1,0,0,1,0,0);vx.fillStyle='#000';vx.fillRect(0,0,view.width,view.height);
   vx.setTransform(c,n,-n,c,view.width/2+(x-L.cx)*W*k,view.height/2+(y-L.cy)*W*k);vx.drawImage(s,-W/2,-H/2,W,H)}
@@ -217,7 +221,7 @@ function tick(s,t){                    // one live frame, seconds
   if(o.auto&&tr.n>=10&&!recd){o.auto=false;fit(tr.ring)}
   draw(s,live.step(m,dt,frame(o),o));
   lostN=m.ok||tr.n<3?0:lostN+1;
-  if(mode==='cam'){if(recd){const q=(performance.now()-recT)/1000|0;tag('Recording '+(q/60|0)+':'+String(q%60).padStart(2,'0'),1)}
+  if(mode==='cam'&&!$('done').open){if(recd&&!ending){const q=(performance.now()-recT)/1000|0;tag('Recording '+(q/60|0)+':'+String(q%60).padStart(2,'0'),1)}
     else tag(lostN>8?'Not enough detail to track':'Live')}}
 
 // ---------- demo scene ----------
@@ -247,7 +251,7 @@ function demo(){gen++;begin('demo',960,720);tag('Demo scene, drawn with fake han
 function onFrames(fn){const g=++gen;if(vid.requestVideoFrameCallback){const f=(now,m)=>{if(g!==gen)return;fn(m.mediaTime,now/1000);vid.requestVideoFrameCallback(f)};vid.requestVideoFrameCallback(f)}
   else{let l=-1;const f=n=>{if(g!==gen)return;if(vid.currentTime!==l){l=vid.currentTime;fn(l,n/1000)}requestAnimationFrame(f)};requestAnimationFrame(f)}}
 const ready=()=>new Promise((y,n)=>{if(vid.readyState>=2&&vid.videoWidth)return y();vid.onloadeddata=()=>y();vid.onerror=()=>n(new Error('decode'))});
-function closeAll(){if(recd?.state==='recording')recd.stop();gen++;stream?.getTracks().forEach(t=>t.stop());stream=null;vid.onended=null;vid.pause();vid.srcObject=null;vid.removeAttribute('src');vid.load();if(clip?.url)URL.revokeObjectURL(clip.url);busy=false}
+function closeAll(){if(recd){recd.toss=true;recd.end();recd?.finish()}gen++;stream?.getTracks().forEach(t=>t.stop());stream=null;vid.onended=null;vid.pause();vid.srcObject=null;vid.removeAttribute('src');vid.load();if(clip?.url)URL.revokeObjectURL(clip.url);busy=false}
 async function openCam(id){
   if(busy)return;busy=true;say('Opening the camera...');
   try{
@@ -283,32 +287,42 @@ function loop(){vid.muted=true;vid.loop=true;vid.onended=null;onFrames(m=>draw(v
 
 // ---------- recording and saving ----------
 const stamp=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return d.getFullYear()+z(d.getMonth()+1)+z(d.getDate())+'-'+z(d.getHours())+z(d.getMinutes())+z(d.getSeconds())};
-function record(audio){const type=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>window.MediaRecorder?.isTypeSupported(t));
+let shot='video',ending=false;
+function shutter(){const v=shot==='video';$('mVideo').ariaPressed=String(v);$('mPhoto').ariaPressed=String(!v);$('shut').classList.toggle('photo',!v);
+  $('shut').disabled=ending;$('shut').textContent=ending?'Finishing...':recd&&mode==='cam'?'Stop recording':v?'Start recording':'Take photo'}
+function record(audio){
+  // name an audio codec only when there is sound: a recorder promised audio that never comes may not finish
+  const type=(audio?['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm']:['video/mp4;codecs=avc1.640028','video/mp4','video/webm;codecs=vp9','video/webm']).find(t=>window.MediaRecorder?.isTypeSupported(t));
   if(!type||!view.captureStream){say('This browser cannot record video from a page. Update iOS and try Safari.');return null}
-  sizeOut();const st=view.captureStream(30);audio?.getAudioTracks().forEach(t=>st.addTrack(t));const parts=[],r=new MediaRecorder(st,{mimeType:type,videoBitsPerSecond:16e6});
-  r.ondataavailable=e=>e.data.size&&parts.push(e.data);
-  r.onstop=()=>{recd=null;st.getVideoTracks().forEach(t=>t.stop());lock(false);sizeOut();$('rec').textContent='Record';if(r.toss||!parts.length)return;
+  sizeOut();const st=view.captureStream(30),parts=[];audio?.getAudioTracks().forEach(t=>st.addTrack(t));let r;
+  try{r=new MediaRecorder(st,{mimeType:type,videoBitsPerSecond:16e6});r.ondataavailable=e=>{if(e.data?.size)parts.push(e.data)};r.start(1000)}
+  catch{st.getVideoTracks().forEach(t=>t.stop());say('Recording could not start. Close the camera, open it again, and retry.');return null}
+  let over=false,timer=0;
+  r.finish=()=>{if(over)return;over=true;clearTimeout(timer);st.getVideoTracks().forEach(t=>t.stop());if(recd===r)recd=null;ending=false;lock(false);sizeOut();shutter();if(r.toss)return;
+    if(!parts.length)return say('The phone returned an empty video. Record for a couple of seconds, or use the Camera app and Import video.');
     const t=r.mimeType||type;show(new Blob(parts,{type:t.split(';')[0]}),'steady-'+stamp()+(t.includes('mp4')?'.mp4':'.webm'))};
-  r.onerror=()=>say('Recording stopped by the browser. Try 1080p or a shorter clip.');
-  recd=r;recT=performance.now();r.start(1000);lock(true);return r}
-function lock(v){for(const i of['shape','lens','res','pic','stop','fit'])$(i).disabled=v}
+  // never wait forever for the browser to say it has stopped
+  r.end=()=>{if(over||ending)return;ending=true;shutter();timer=setTimeout(r.finish,3000);try{if(r.state!=='inactive')r.stop()}catch{r.finish()}};
+  r.onstop=r.finish;r.onerror=()=>{say('Recording stopped by the browser. Try 1080p or a shorter clip.');r.end()};
+  recd=r;recT=performance.now();lock(true);return r}
+function lock(v){for(const i of['shape','lens','res','mVideo','mPhoto','stop','fit'])$(i).disabled=v}
 function show(b,n){blob=b;name=n;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(b);const im=b.type.startsWith('image'),el=document.createElement(im?'img':'video');el.src=url;if(!im){el.controls=true;el.playsInline=true;el.loop=true}else el.alt='Your photo';
-  $('media').replaceChildren(el);$('doneMsg').textContent=(b.size/1048576).toFixed(1)+' MB. '+(dl?'Tap Save, then choose Save Video or Save Image to put it in Photos.':'Saving is not available in this view. Open the page in Safari, signed in to Claude.');$('save').disabled=!dl;$('done').showModal()}
+  $('media').replaceChildren(el);$('doneMsg').textContent=(b.size/1048576).toFixed(1)+' MB. '+(dl?'Tap Save, then choose Save Video or Save Image to put it in Photos.':'Saving is not available in this view. Open the page in Safari, signed in to Claude.');$('save').disabled=!dl;if(mode==='cam'){vid.pause();tag('Paused')}$('done').showModal()}
 $('save').onclick=async()=>{try{await dl.save({filename:name,data:blob});$('doneMsg').textContent='Done.'}catch(e){$('doneMsg').textContent=e?.code==='declined'?'Not saved. It is still here if you want it.':'That did not save ('+(e?.code||'unknown')+'). Try again, or open the page in Safari.'}};
-$('toss').onclick=()=>$('done').close();$('done').onclose=()=>{$('media').replaceChildren();blob=null;if(mode==='file')loop()};
-$('rec').onclick=()=>{if(recd)return recd.stop();if(record())$('rec').textContent='Stop'};
-$('pic').onclick=()=>view.toBlob(b=>b&&show(b,'steady-'+stamp()+'.jpg'),'image/jpeg',.94);
+$('toss').onclick=()=>$('done').close();$('done').onclose=()=>{$('media').replaceChildren();blob=null;if(mode==='file')loop();else if(mode==='cam')vid.play().catch(()=>{})};
+$('mVideo').onclick=()=>{shot='video';shutter()};$('mPhoto').onclick=()=>{shot='photo';shutter()};
+$('shut').onclick=()=>{if(ending)return;if(recd)return recd.end();if(shot==='photo')return view.toBlob(b=>b&&show(b,'steady-'+stamp()+'.jpg'),'image/jpeg',.94);record();shutter()};
 let ac=null,node=null,dest=null;
 $('exp').onclick=async()=>{
-  if(recd){recd.toss=true;recd.stop();$('exp').textContent='Make steady video';tag('Preview');$('bar').style.width=0;return loop()}
+  if(recd){recd.toss=true;recd.end();$('exp').textContent='Make steady video';tag('Preview');$('bar').style.width=0;return loop()}
   gen++;vid.pause();vid.loop=false;
   try{ac??=new AudioContext();ac.resume();if(!node){node=ac.createMediaElementSource(vid);dest=ac.createMediaStreamDestination();node.connect(dest)}}catch{}
   vid.muted=!dest;raw=false;
   await new Promise(y=>{const d=()=>{vid.removeEventListener('seeked',d);y()};vid.addEventListener('seeked',d);vid.currentTime=0;setTimeout(d,1500)});
   draw(vid,fixAt(0));const r=record(dest?.stream);if(!r)return loop();$('exp').textContent='Cancel';tag('Making your video',1);say('Plays through once at normal speed. Keep this page open.');
   onFrames(m=>{draw(vid,fixAt(m));$('bar').style.width=100*m/vid.duration+'%'});
-  vid.onended=()=>{$('exp').textContent='Make steady video';$('bar').style.width=0;tag('Preview');say('Done. Adjust and make another any time.');if(r.state==='recording')setTimeout(()=>r.state==='recording'&&r.stop(),120)};
-  try{await vid.play()}catch{vid.muted=true;try{await vid.play()}catch{r.toss=true;r.stop();$('exp').textContent='Make steady video';say('Playback was blocked. Tap the button again.');loop()}}};
+  vid.onended=()=>{$('exp').textContent='Make steady video';$('bar').style.width=0;tag('Preview');say('Done. Adjust and make another any time.');setTimeout(r.end,120)};
+  try{await vid.play()}catch{vid.muted=true;try{await vid.play()}catch{r.toss=true;r.end();$('exp').textContent='Make steady video';say('Playback was blocked. Tap the button again.');loop()}}};
 
 // ---------- controls ----------
 $('cam').onclick=()=>openCam();$('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openFile(f)};
@@ -320,7 +334,7 @@ $('mFollow').onclick=()=>{o.tripod=false;changed();keep()};$('mTripod').onclick=
 $('fit').onclick=()=>{const r=tr.findRing();fit(r);say(r?'Fitted to the eyepiece circle.':'No black ring found, so using a light crop.')};
 const R=$('raw');R.onpointerdown=e=>{raw=true;R.setPointerCapture(e.pointerId)};R.onpointerup=R.onpointercancel=()=>raw=false;R.oncontextmenu=e=>e.preventDefault();
 R.onkeydown=e=>{if(e.key===' '||e.key==='Enter')raw=true};R.onkeyup=R.onblur=()=>raw=false;
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&recd&&mode==='cam')recd.stop();else if(!document.hidden&&stream)vid.play().catch(()=>{})});
-demo();
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&recd&&mode==='cam')recd.end();else if(!document.hidden&&stream&&!$('done').open)vid.play().catch(()=>{})});
+shutter();demo();
 }
 </script></body></html>
